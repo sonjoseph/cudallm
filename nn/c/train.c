@@ -7,7 +7,7 @@
 #define INPUT_SIZE 784
 #define HIDDEN_SIZE 256
 #define OUTPUT_SIZE 10
-#define BATCH_SIZE 8
+#define BATCH_SIZE 256
 #define EPOCHS 10
 #define LEARNING_RATE 0.01
 #define TRAIN_SIZE 10000
@@ -270,6 +270,19 @@ void bias_forward(float *x, float *bias, int batch_size, int size) {
     }
 }
 
+void debug_buffer(const char *name, const float *x, int n) {
+    float max_abs = 0.0f;
+    double sum_sq = 0.0;
+    
+    for (int i = 0; i < n; i++) {
+        float v = x[i];
+        if (fabsf(v) > max_abs) max_abs = fabsf(v);
+        sum_sq += (double) v*v;
+    }
+
+    printf("%-14s max|x|=%-12g L2=%-12g \n", name, max_abs, sqrt(sum_sq));
+}
+
 /**
  * Forward pass with timing
  * Performs forward propagation through the network
@@ -310,7 +323,7 @@ void forward_timed(NeuralNetwork *nn, float *input, float *hidden, float *output
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: multiply the hidden activations by the second layer weights
     // batch_size x hidden_size, hidden_size x output_size
-    matmul_a_b(output, hidden, nn->weights2, BATCH_SIZE, HIDDEN_SIZE, OUTPUT_SIZE);
+    matmul_a_b(hidden, nn->weights2, output, BATCH_SIZE, HIDDEN_SIZE, OUTPUT_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->fwd_matmul2 += get_time_diff(start, end);
 
@@ -378,7 +391,11 @@ void relu_backward(float *grad, float *x, int size) {
  * @param size Size of each sample
  */
 void bias_backward(float *grad_bias, float *grad, int batch_size, int size) {
-    
+    for(int i = 0; i < batch_size; i++) {
+        for(int j = 0; j < size; j++) {
+            grad_bias[j] += grad[i * size + j];
+        }
+    }
 }
 
 /**
@@ -433,45 +450,84 @@ void backward_timed(NeuralNetwork *nn, float *input, float *hidden, float *outpu
     
     // Zero out all gradients
     // TODO: reset all four gradient arrays
+    zero_grad(nn->grad_weights1, INPUT_SIZE * HIDDEN_SIZE);
+    zero_grad(nn->grad_weights2, HIDDEN_SIZE * OUTPUT_SIZE);
+    zero_grad(nn->grad_bias1, HIDDEN_SIZE);
+    zero_grad(nn->grad_bias2, OUTPUT_SIZE);
 
     // Compute output gradients
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: allocate an array for the output gradient and fill it in
+    /*
+    In backwards pass, our goal is to 
+    Update W1 and W2 in order to decrease loss
+
+    So, we need to determine     
+    dL/dW1, dL/dW2
+    Our nn is FC1 -> ReLu -> FC2 -> softmax -> cross-entropy
+    dL/dW2 = dL/dS * dS/dFC2_out * dFC2_out/dW2
+    */
+    float* grad_output = malloc(batch_size * OUTPUT_SIZE * sizeof(float));
+    compute_output_gradients(grad_output, output, labels, batch_size);
+
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_output_grad += get_time_diff(start, end);
 
     // Backward pass through second layer
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: compute the second layer weight gradient
+    // dL/dW2 = dL/dS * dS/dFC2_out * dFC2_out/dW2, hidden_size x output_size
+    // dL/dFC2_out = batch_size x output_size
+    // dFC2_out/dW2 = hidden.T @ dL/dFC2_out 
+    // hidden_size x output_size = hidden_size x batch_size @ batch_size x output_size
+
+    matmul_at_b(hidden, grad_output, nn->grad_weights2, batch_size, HIDDEN_SIZE, OUTPUT_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_matmul2 += get_time_diff(start, end);
 
+    // debug_buffer("(batch) output grad", grad_output, batch_size * OUTPUT_SIZE);
+    // debug_buffer("(batch) w2", nn->weights2, HIDDEN_SIZE * OUTPUT_SIZE);
+    // debug_buffer("(batch) grad w2", nn->grad_weights2, HIDDEN_SIZE * OUTPUT_SIZE);
+
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: compute the second layer bias gradient
+    // batch_size x output_size
+    bias_backward(nn->grad_bias2, grad_output, batch_size, OUTPUT_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_bias2 += get_time_diff(start, end);
 
     // Propagate gradients back to the hidden layer (not timed)
     // TODO: compute the gradient of the loss with respect to the hidden activations
+    // dL/dh1 = dL/h2 x dh2/dh1 = w2.T @ dL/h2
+    // batch_size x hidden_size = hidden_size x output_size @ batch_size output_size
+    float* grad_h1_output = malloc(batch_size * HIDDEN_SIZE * sizeof(float));
+    matmul_a_bt(grad_output, nn->weights2, grad_h1_output, batch_size, OUTPUT_SIZE, HIDDEN_SIZE);
 
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: backpropagate through the activation function
+    relu_backward(grad_h1_output, hidden, batch_size * HIDDEN_SIZE);
+
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_relu += get_time_diff(start, end);
     
     // Backward pass through first layer
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: compute the first layer weight gradient
+    // dL/dW1 = dL/h1 x dH1/dW1 => x.T (input x batch) @ (batch x hidden)
+    matmul_at_b(input, grad_h1_output, nn->grad_weights1, batch_size, INPUT_SIZE, HIDDEN_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_matmul1 += get_time_diff(start, end);
 
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: compute the first layer bias gradient
+    bias_backward(nn->grad_bias1, grad_h1_output, batch_size, HIDDEN_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_bias1 += get_time_diff(start, end);
 
     // Free temporary memory
     // TODO: free everything you allocated in this function
+    free(grad_output);
+    free(grad_h1_output);
 }
 
 /**
@@ -484,7 +540,18 @@ void update_weights_timed(NeuralNetwork *nn, TimingStats *stats) {
     
     clock_gettime(CLOCK_MONOTONIC, &start);
     // Update weights and biases using gradient descent
-    
+    for (int i=0; i<HIDDEN_SIZE * OUTPUT_SIZE; i++) {
+        nn->weights2[i] -= nn->grad_weights2[i] * LEARNING_RATE;
+    }
+    for (int i=0; i<OUTPUT_SIZE; i++) {
+        nn->bias2[i] -= nn->grad_bias2[i] * LEARNING_RATE;
+    }
+    for (int i=0; i<INPUT_SIZE * HIDDEN_SIZE; i++) {
+        nn->weights1[i] -= nn->grad_weights1[i] * LEARNING_RATE;
+    }
+    for (int i=0; i<HIDDEN_SIZE; i++) {
+        nn->bias1[i] -= nn->grad_bias1[i] * LEARNING_RATE;
+    }
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->weight_updates += get_time_diff(start, end);
 }
@@ -509,6 +576,7 @@ void train_timed(NeuralNetwork *nn, float *X_train, int *y_train) {
 
     // TODO: start the loop over epochs, and reset the epoch's total loss
     for (int epoch = 0; epoch < EPOCHS; epoch++) {
+        float loss = 0.0f;
         // TODO: start the loop over batches
         for (int batch = 0; batch < num_batches; batch++) {
             int start_idx = batch * BATCH_SIZE;
@@ -523,23 +591,29 @@ void train_timed(NeuralNetwork *nn, float *X_train, int *y_train) {
             // TODO: run the forward pass
             forward_timed(nn, input, hidden, output, BATCH_SIZE, &stats);
 
-            // printf("Input: \n");
-            // printMatrix(input, BATCH_SIZE, INPUT_SIZE);
-            // printf("Output: \n");
-            // printMatrix(output, BATCH_SIZE, OUTPUT_SIZE);
-            // exit(0);
            
             // Compute loss
             clock_gettime(CLOCK_MONOTONIC, &step_start);
             // TODO: compute the batch loss and add it to the epoch's total
+            loss += cross_entropy_loss(output, labels, BATCH_SIZE);
             clock_gettime(CLOCK_MONOTONIC, &step_end);
             stats.cross_entropy += get_time_diff(step_start, step_end);
 
             // TODO: run the backward pass
-
+            backward_timed(nn, input, hidden, output, labels, BATCH_SIZE, &stats);
             // TODO: update the weights
+            update_weights_timed(nn, &stats);
         }
+        // debug_buffer("w1", nn->weights1, INPUT_SIZE * HIDDEN_SIZE);
+        // debug_buffer("w2", nn->weights2, HIDDEN_SIZE * OUTPUT_SIZE);
+        // debug_buffer("grad w1", nn->grad_weights1, INPUT_SIZE * HIDDEN_SIZE);
+        // debug_buffer("grad w2", nn->grad_weights2, HIDDEN_SIZE * OUTPUT_SIZE);
+
+    
         // TODO: end the batch loop, then print the epoch number and its average loss
+        printf("Epoch %i average loss: %f \n", epoch, loss / num_batches);
+        
+        // exit(0);
     }// TODO: end the epoch loop
 
     clock_gettime(CLOCK_MONOTONIC, &total_end);
@@ -559,6 +633,8 @@ void train_timed(NeuralNetwork *nn, float *X_train, int *y_train) {
     printf("  Weight updates:   %6.3fs (%5.1f%%)\n", stats.weight_updates, 100.0 * stats.weight_updates / stats.total_time);
     
     // TODO: free the activations
+    free(hidden);
+    free(output);
 }
 
 /**

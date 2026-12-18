@@ -1,0 +1,1 @@
+We'll implement our networks in PyTorch to compare our cuda implementation.
