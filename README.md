@@ -1,8 +1,8 @@
-Transformer training and inference in C++ and CUDA.
+Transformer training and inference in PyTorch and CUDA.
+
+Implemented "from-scratch" as much as within reason.
 
 Reference - https://www.manning.com/books/cuda-for-llms
-
-Mostly follows the book up until now (Ch. 5). Less PyTorch, more C++.
 
 Pytorch and numpy for reference (AI generated).
 
