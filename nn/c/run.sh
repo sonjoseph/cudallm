@@ -14,8 +14,7 @@ if [[ "${DEBUG:-0}" == 1 ]]; then
 else
   CFLAGS=${CFLAGS:--O3 -march=native -ffast-math}
 fi
-${CXX:-g++} $CFLAGS -c util.cpp -o build/util.o
-${CC:-gcc} $CFLAGS nn/c/train.c build/util.o -o build/train -lm
+${CC:-gcc} $CFLAGS nn/c/train.c -o build/train -lm
 
 if [[ "${DEBUG:-0}" == 1 ]]; then
   exec gdb -q ./build/train

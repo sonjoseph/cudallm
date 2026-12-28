@@ -3,7 +3,6 @@
 #include <math.h>
 #include <time.h>
 #include <string.h>
-#include "../../util.h"
 #define INPUT_SIZE 784
 #define HIDDEN_SIZE 256
 #define OUTPUT_SIZE 10
@@ -182,7 +181,7 @@ void softmax(float *x, int batch_size, int size) {
  * @param n Number of columns in A and rows in B
  * @param k Number of columns in B and C
  */
-void matmul_a_b(float *A, float *B, float *C, int m, int n, int k) {
+void matmul_a_b_kernel(float *A, float *B, float *C, int m, int n, int k) {
     for (int i = 0; i < m; i++) {
         for (int j = 0; j < k; j++) {
             C[i * k + j] = 0.0f;
@@ -203,7 +202,7 @@ void matmul_a_b(float *A, float *B, float *C, int m, int n, int k) {
  * @param n Number of columns in A and B
  * @param k Number of rows in B and columns in C
  */
-void matmul_a_bt(float *A, float *B, float *C, int m, int n, int k) {
+void matmul_a_bt_kernel(float *A, float *B, float *C, int m, int n, int k) {
     for (int i = 0; i < m; i++) {
         for (int j = 0; j < k; j++) {
             C[i * k + j] = 0.0f;
@@ -231,7 +230,7 @@ void matmul_a_bt(float *A, float *B, float *C, int m, int n, int k) {
  * @param n Number of columns in A and rows in C
  * @param k Number of columns in B and C
  */
-void matmul_at_b(float *A, float *B, float *C, int m, int n, int k) {
+void matmul_at_b_kernel(float *A, float *B, float *C, int m, int n, int k) {
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < k; j++) {
             C[i * k + j] = 0.0f;
@@ -249,7 +248,7 @@ void matmul_at_b(float *A, float *B, float *C, int m, int n, int k) {
  * @param x Input/output array (modified in-place)
  * @param size Number of elements
  */
-void relu_forward(float *x, int size) {
+void relu_forward_kernel(float *x, int size) {
     for (int i = 0; i < size; i++) {
         x[i] = fmaxf(0.0f, x[i]);
     }
@@ -262,7 +261,7 @@ void relu_forward(float *x, int size) {
  * @param batch_size Number of samples in the batch
  * @param size Size of each sample
  */
-void bias_forward(float *x, float *bias, int batch_size, int size) {
+void bias_forward_kernel(float *x, float *bias, int batch_size, int size) {
     for (int i = 0; i < batch_size; i++) {
         for (int j = 0; j < size; j++) {
             x[i * size + j] += bias[j];
@@ -300,7 +299,7 @@ void forward_timed(NeuralNetwork *nn, float *input, float *hidden, float *output
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: multiply the input by the first layer weights
     // batch_size x hidden_size
-    matmul_a_b(input, nn->weights1, hidden, BATCH_SIZE, INPUT_SIZE, HIDDEN_SIZE);
+    matmul_a_b_kernel(input, nn->weights1, hidden, BATCH_SIZE, INPUT_SIZE, HIDDEN_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->fwd_matmul1 += get_time_diff(start, end);
     
@@ -308,14 +307,14 @@ void forward_timed(NeuralNetwork *nn, float *input, float *hidden, float *output
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: add the first layer bias
     // bias1 is (1, hidden_size)
-    bias_forward(hidden, nn->bias1, batch_size, HIDDEN_SIZE);
+    bias_forward_kernel(hidden, nn->bias1, batch_size, HIDDEN_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->fwd_bias1 += get_time_diff(start, end);
     
     // ReLU activation
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: apply the activation function
-    relu_forward(hidden, batch_size * HIDDEN_SIZE);
+    relu_forward_kernel(hidden, batch_size * HIDDEN_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->fwd_relu += get_time_diff(start, end);
 
@@ -323,14 +322,14 @@ void forward_timed(NeuralNetwork *nn, float *input, float *hidden, float *output
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: multiply the hidden activations by the second layer weights
     // batch_size x hidden_size, hidden_size x output_size
-    matmul_a_b(hidden, nn->weights2, output, BATCH_SIZE, HIDDEN_SIZE, OUTPUT_SIZE);
+    matmul_a_b_kernel(hidden, nn->weights2, output, BATCH_SIZE, HIDDEN_SIZE, OUTPUT_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->fwd_matmul2 += get_time_diff(start, end);
 
     // Second bias addition
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: add the second layer bias
-    bias_forward(output, nn->bias2, batch_size, OUTPUT_SIZE);
+    bias_forward_kernel(output, nn->bias2, batch_size, OUTPUT_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->fwd_bias2 += get_time_diff(start, end);
     
@@ -373,7 +372,7 @@ void zero_grad(float *grad, int size) {
  * @param x Input values from forward pass
  * @param size Number of elements
  */
-void relu_backward(float *grad, float *x, int size) {
+void relu_backward_kernel(float *grad, float *x, int size) {
     // y = max(0, x)
     // dL/dx = DL/dy * dy/dx
     // [1 where x is > 0, otherwise 0]
@@ -390,7 +389,7 @@ void relu_backward(float *grad, float *x, int size) {
  * @param batch_size Number of samples in the batch
  * @param size Size of each sample
  */
-void bias_backward(float *grad_bias, float *grad, int batch_size, int size) {
+void bias_backward_kernel(float *grad_bias, float *grad, int batch_size, int size) {
     for(int i = 0; i < batch_size; i++) {
         for(int j = 0; j < size; j++) {
             grad_bias[j] += grad[i * size + j];
@@ -406,7 +405,7 @@ void bias_backward(float *grad_bias, float *grad, int batch_size, int size) {
  * @param labels True labels (batch_size)
  * @param batch_size Number of samples in the batch
  */
-void compute_output_gradients(float *grad_output, float *output, int *labels, int batch_size) {
+void compute_output_gradients_kernel(float *grad_output, float *output, int *labels, int batch_size) {
     // output = [.1 .2. .6 .1]
     // y = [0 0 1 0]
     // dL/dy = [.1 .2 .6-1 .1]
@@ -468,7 +467,7 @@ void backward_timed(NeuralNetwork *nn, float *input, float *hidden, float *outpu
     dL/dW2 = dL/dS * dS/dFC2_out * dFC2_out/dW2
     */
     float* grad_output = malloc(batch_size * OUTPUT_SIZE * sizeof(float));
-    compute_output_gradients(grad_output, output, labels, batch_size);
+    compute_output_gradients_kernel(grad_output, output, labels, batch_size);
 
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_output_grad += get_time_diff(start, end);
@@ -481,7 +480,7 @@ void backward_timed(NeuralNetwork *nn, float *input, float *hidden, float *outpu
     // dFC2_out/dW2 = hidden.T @ dL/dFC2_out 
     // hidden_size x output_size = hidden_size x batch_size @ batch_size x output_size
 
-    matmul_at_b(hidden, grad_output, nn->grad_weights2, batch_size, HIDDEN_SIZE, OUTPUT_SIZE);
+    matmul_at_b_kernel(hidden, grad_output, nn->grad_weights2, batch_size, HIDDEN_SIZE, OUTPUT_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_matmul2 += get_time_diff(start, end);
 
@@ -492,7 +491,7 @@ void backward_timed(NeuralNetwork *nn, float *input, float *hidden, float *outpu
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: compute the second layer bias gradient
     // batch_size x output_size
-    bias_backward(nn->grad_bias2, grad_output, batch_size, OUTPUT_SIZE);
+    bias_backward_kernel(nn->grad_bias2, grad_output, batch_size, OUTPUT_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_bias2 += get_time_diff(start, end);
 
@@ -501,11 +500,11 @@ void backward_timed(NeuralNetwork *nn, float *input, float *hidden, float *outpu
     // dL/dh1 = dL/h2 x dh2/dh1 = w2.T @ dL/h2
     // batch_size x hidden_size = hidden_size x output_size @ batch_size output_size
     float* grad_h1_output = malloc(batch_size * HIDDEN_SIZE * sizeof(float));
-    matmul_a_bt(grad_output, nn->weights2, grad_h1_output, batch_size, OUTPUT_SIZE, HIDDEN_SIZE);
+    matmul_a_bt_kernel(grad_output, nn->weights2, grad_h1_output, batch_size, OUTPUT_SIZE, HIDDEN_SIZE);
 
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: backpropagate through the activation function
-    relu_backward(grad_h1_output, hidden, batch_size * HIDDEN_SIZE);
+    relu_backward_kernel(grad_h1_output, hidden, batch_size * HIDDEN_SIZE);
 
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_relu += get_time_diff(start, end);
@@ -514,13 +513,13 @@ void backward_timed(NeuralNetwork *nn, float *input, float *hidden, float *outpu
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: compute the first layer weight gradient
     // dL/dW1 = dL/h1 x dH1/dW1 => x.T (input x batch) @ (batch x hidden)
-    matmul_at_b(input, grad_h1_output, nn->grad_weights1, batch_size, INPUT_SIZE, HIDDEN_SIZE);
+    matmul_at_b_kernel(input, grad_h1_output, nn->grad_weights1, batch_size, INPUT_SIZE, HIDDEN_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_matmul1 += get_time_diff(start, end);
 
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: compute the first layer bias gradient
-    bias_backward(nn->grad_bias1, grad_h1_output, batch_size, HIDDEN_SIZE);
+    bias_backward_kernel(nn->grad_bias1, grad_h1_output, batch_size, HIDDEN_SIZE);
     clock_gettime(CLOCK_MONOTONIC, &end);
     stats->bwd_bias1 += get_time_diff(start, end);
 

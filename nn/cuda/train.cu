@@ -321,7 +321,7 @@ void forward_timed(NeuralNetwork *nn, float *input, float *hidden, float *output
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: add the first layer bias
     // bias1 is (1, hidden_size)
-    bias_forward_kernel<<<(HIDDEN_SIZE + 255) / 256, 256>>>(hidden, nn->bias1, batch_size, HIDDEN_SIZE);
+    bias_forward_kernel<<<(BATCH_SIZE * HIDDEN_SIZE + 255) / 256, 256>>>(hidden, nn->bias1, batch_size, HIDDEN_SIZE);
     CUDA_CHECK(cudaGetLastError());
     CUDA_CHECK(cudaDeviceSynchronize());
     clock_gettime(CLOCK_MONOTONIC, &end);
@@ -330,7 +330,7 @@ void forward_timed(NeuralNetwork *nn, float *input, float *hidden, float *output
     // ReLU activation
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: apply the activation function
-    relu_forward_kernel<<<(HIDDEN_SIZE + 255) / 256, 256>>>(hidden, batch_size * HIDDEN_SIZE);
+    relu_forward_kernel<<<(BATCH_SIZE * HIDDEN_SIZE + 255) / 256, 256>>>(hidden, batch_size * HIDDEN_SIZE);
     CUDA_CHECK(cudaGetLastError());
     CUDA_CHECK(cudaDeviceSynchronize()); 
     clock_gettime(CLOCK_MONOTONIC, &end);
@@ -353,7 +353,7 @@ void forward_timed(NeuralNetwork *nn, float *input, float *hidden, float *output
     // Second bias addition
     clock_gettime(CLOCK_MONOTONIC, &start);
     // TODO: add the second layer bias
-    bias_forward_kernel<<<(OUTPUT_SIZE + 255) / 256, 256>>>(output, nn->bias2, batch_size, OUTPUT_SIZE);
+    bias_forward_kernel<<<(BATCH_SIZE * OUTPUT_SIZE + 255) / 256, 256>>>(output, nn->bias2, batch_size, OUTPUT_SIZE);
     CUDA_CHECK(cudaGetLastError());
     CUDA_CHECK(cudaDeviceSynchronize());
     clock_gettime(CLOCK_MONOTONIC, &end);
@@ -605,19 +605,19 @@ void update_weights_timed(NeuralNetwork *nn, TimingStats *stats) {
 
     clock_gettime(CLOCK_MONOTONIC, &start);
     // Update weights and biases using gradient descent
-    update_weights_kernel<<<(HIDDEN_SIZE * OUTPUT_SIZE + 255) / 256, 256>>>(
+    update_weights_kernel(
         nn->weights2, nn->grad_weights2, HIDDEN_SIZE * OUTPUT_SIZE
     );
     CUDA_CHECK(cudaGetLastError());
-    update_weights_kernel<<<(OUTPUT_SIZE + 255) / 256, 256>>>(
+    update_weights_kernel(
         nn->bias2, nn->grad_bias2, OUTPUT_SIZE
     );
     CUDA_CHECK(cudaGetLastError());
-    update_weights_kernel<<<(INPUT_SIZE * HIDDEN_SIZE + 255) / 256, 256>>>(
+    update_weights_kernel(
         nn->weights1, nn->grad_weights1, INPUT_SIZE * HIDDEN_SIZE
     );
     CUDA_CHECK(cudaGetLastError()); 
-    update_weights_kernel<<<(HIDDEN_SIZE + 255) / 256, 256>>>(
+    update_weights_kernel(
         nn->bias1, nn->grad_bias1, HIDDEN_SIZE
     );
     CUDA_CHECK(cudaGetLastError());

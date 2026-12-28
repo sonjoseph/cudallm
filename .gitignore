@@ -1,3 +1,8 @@
 a.out
 *.o
 *.exe
+.venv/
+data/
+build/
+main
+Makefile

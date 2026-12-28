@@ -1,0 +1,7 @@
+{
+  "python.defaultInterpreterPath": "/home/sonjo/venvs/learncuda/bin/python",
+  "C_Cpp.intelliSenseEngine": "default",
+  "files.associations": {
+    "*.cu": "cuda-cpp"
+  }
+}

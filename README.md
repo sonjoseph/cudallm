@@ -1,3 +1,8 @@
-All code for llm training and inference in c++ and cuda. 
+Transformer training and inference in C++ and CUDA.
 
-Built from the ground up, with no AI generated code.
+Reference - https://www.manning.com/books/cuda-for-llms
+
+Mostly follows the book up until now (Ch. 5). Less PyTorch, more C++.
+
+Pytorch and numpy for reference (AI generated).
+
